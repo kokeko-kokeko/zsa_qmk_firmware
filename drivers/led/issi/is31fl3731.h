@@ -21,6 +21,7 @@
 #include <stdbool.h>
 #include "progmem.h"
 #include "util.h"
+#include "i2c_master.h"
 
 #define IS31FL3731_REG_COMMAND 0xFD
 #define IS31FL3731_COMMAND_FRAME_1 0x00
@@ -37,12 +38,21 @@
 #define IS31FL3731_FRAME_REG_BLINK_CONTROL 0x12
 #define IS31FL3731_FRAME_REG_PWM 0x24
 
+#define IS31FL3731_PWM_REGISTER_COUNT 144
+
+// The 144 PWM registers are written as 9 blocks of 16 bytes.
+#define IS31FL3731_PWM_BLOCK_SIZE 16
+#define IS31FL3731_PWM_BLOCK_COUNT 9
+
 #define IS31FL3731_FUNCTION_REG_CONFIG 0x00
 #define IS31FL3731_CONFIG_MODE_PICTURE 0x00
 #define IS31FL3731_CONFIG_MODE_AUTO_PLAY 0x08
 #define IS31FL3731_CONFIG_MODE_AUDIO_PLAY 0x18
 
 #define IS31FL3731_FUNCTION_REG_PICTURE_DISPLAY 0x01
+#define IS31FL3731_FUNCTION_REG_AUTO_PLAY_1 0x02
+#define IS31FL3731_FUNCTION_REG_AUTO_PLAY_2 0x03
+#define IS31FL3731_FUNCTION_REG_DISPLAY_OPTION 0x05
 #define IS31FL3731_FUNCTION_REG_AUDIO_SYNC 0x06
 #define IS31FL3731_FUNCTION_REG_SHUTDOWN 0x0A
 
@@ -79,9 +89,14 @@ typedef struct is31fl3731_led_t {
 extern const is31fl3731_led_t PROGMEM g_is31fl3731_leds[IS31FL3731_LED_COUNT];
 
 void is31fl3731_init_drivers(void);
-void is31fl3731_init(uint8_t index);
-void is31fl3731_write_register(uint8_t index, uint8_t reg, uint8_t data);
-void is31fl3731_select_page(uint8_t index, uint8_t page);
+// False if a write failed; the driver is left partially configured.
+bool is31fl3731_init(uint8_t index);
+/* Retarget a driver index at runtime. Needed where the chip behind an index is
+ * a real device on one transport and an emulated mirror at a different address
+ * on another. */
+void         is31fl3731_set_i2c_address(uint8_t index, uint8_t address);
+i2c_status_t is31fl3731_write_register(uint8_t index, uint8_t reg, uint8_t data);
+i2c_status_t is31fl3731_select_page(uint8_t index, uint8_t page);
 
 void is31fl3731_set_color(int index, uint8_t red, uint8_t green, uint8_t blue);
 void is31fl3731_set_color_all(uint8_t red, uint8_t green, uint8_t blue);
@@ -94,6 +109,42 @@ void is31fl3731_set_led_control_register(uint8_t index, bool red, bool green, bo
 // If the buffer is dirty, it will update the driver with the buffer.
 void is31fl3731_update_pwm_buffers(uint8_t index);
 void is31fl3731_update_led_control_registers(uint8_t index);
+
+/* Writes one 16-byte PWM block (0..IS31FL3731_PWM_BLOCK_COUNT-1) of one
+ * driver. Assumes page 0 is selected, like is31fl3731_write_pwm_buffer().
+ * False on a bad index or a failed write. Lets a caller spread a frame over
+ * several passes where one blocking whole-frame write costs too much. */
+bool is31fl3731_write_pwm_block(uint8_t index, uint8_t block);
+
+/* Same as is31fl3731_write_pwm_block(), with the data taken from frame (a
+ * whole IS31FL3731_PWM_REGISTER_COUNT-byte PWM buffer) instead of the live
+ * buffer. */
+bool is31fl3731_write_pwm_block_from(uint8_t index, uint8_t block, const uint8_t *frame);
+
+/* Copies one driver's live PWM buffer into out. */
+void is31fl3731_copy_pwm_buffer(uint8_t index, uint8_t out[IS31FL3731_PWM_REGISTER_COUNT]);
+
+/* True when one driver's live PWM buffer equals frame. */
+bool is31fl3731_pwm_buffer_matches(uint8_t index, const uint8_t frame[IS31FL3731_PWM_REGISTER_COUNT]);
+
+/* Read and write one driver's PWM dirty flag, for callers that drive the
+ * blocks themselves. */
+bool is31fl3731_pwm_buffer_dirty(uint8_t index);
+void is31fl3731_set_pwm_buffer_dirty(uint8_t index, bool dirty);
+
+// Weak; returns true unconditionally by default. Override to rate-limit or
+// otherwise gate which drivers is31fl3731_flush() actually writes out.
+bool is31fl3731_should_flush(uint8_t index);
+
+// Weak, empty by default. Called when a register or block write to a driver
+// fails (after all retries, if persistence is enabled).
+void is31fl3731_write_failed(uint8_t index, i2c_status_t status);
+
+// Re-runs the boot init for one driver and rewrites its LED-control page from
+// the software cache, then marks its PWM buffer dirty so the next frame
+// repaints. Used to recover a driver that lost its state. False if the init
+// failed, in which case the LED-control page is not rewritten.
+bool is31fl3731_resync(uint8_t index);
 
 void is31fl3731_flush(void);
 
