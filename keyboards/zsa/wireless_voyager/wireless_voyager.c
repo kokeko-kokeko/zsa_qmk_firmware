@@ -17,6 +17,11 @@
 #    include "status_layer.h"
 #endif
 
+// disable boot-up animation and macro
+#undef DEFERRED_EXEC_ENABLE
+#undef DYNAMIC_MACRO_ENABLE
+#undef CAPS_LOCK_STATUS
+
 keyboard_config_t keyboard_config;
 
 bool mcp23018_leds[2] = {0, 0};
@@ -274,6 +279,11 @@ void keyboard_pre_init_kb(void) {
     gpio_write_pin_low(B5);
     gpio_write_pin_low(B4);
     gpio_write_pin_low(B3);
+
+    // LED output drive low power
+    palSetPadMode(GPIOB, 5, PAL_MODE_OUTPUT_PUSHPULL | PAL_STM32_OSPEED_LOWEST);
+    palSetPadMode(GPIOB, 4, PAL_MODE_OUTPUT_PUSHPULL | PAL_STM32_OSPEED_LOWEST);
+    palSetPadMode(GPIOB, 3, PAL_MODE_OUTPUT_PUSHPULL | PAL_STM32_OSPEED_LOWEST);
 
     // USB D+ pullup. Wireless: held low until the nRF reports VBUS present.
     // Non-wireless: no nRF to report VBUS, so asserted unconditionally.
