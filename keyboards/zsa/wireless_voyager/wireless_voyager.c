@@ -17,6 +17,13 @@
 #    include "status_layer.h"
 #endif
 
+// disable boot-up animation and macro, user led local
+#undef DEFERRED_EXEC_ENABLE
+#undef DYNAMIC_MACRO_ENABLE
+#undef CAPS_LOCK_STATUS
+#undef VOYAGER_USER_LEDS
+#define VOYAGER_USER_LEDS
+
 keyboard_config_t keyboard_config;
 
 bool mcp23018_leds[2] = {0, 0};

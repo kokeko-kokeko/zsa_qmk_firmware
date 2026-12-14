@@ -13,6 +13,13 @@
 #     include "defaults.h"
 #endif
 
+// disable boot-up animation and macro, user led local
+#undef DEFERRED_EXEC_ENABLE
+#undef DYNAMIC_MACRO_ENABLE
+#undef CAPS_LOCK_STATUS
+#undef VOYAGER_USER_LEDS
+#define VOYAGER_USER_LEDS
+
 keyboard_config_t keyboard_config;
 
 #if defined(RGB_MATRIX_ENABLE) && defined(IS31FL3731_I2C_ADDRESS_2)
